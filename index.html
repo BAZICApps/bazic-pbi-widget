@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Analytics Bot</title>
+<style>
+  :root {
+    --ink:      #14202E;   /* deep slate-navy: header, primary text     */
+    --ink-soft: #4A5B6B;   /* muted labels, timestamps                  */
+    --surface:  #EEF2F6;   /* cool panel background                     */
+    --bot-bg:   #FFFFFF;   /* bot message bubble                        */
+    --user-bg:  #1E3A52;   /* user message bubble                       */
+    --accent:   #E8A33D;   /* warm amber: the one bold color            */
+    --line:     #D6DEE6;   /* hairline borders                          */
+    --good:     #3FB27F;   /* live status dot                           */
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  .app {
+    display: flex; flex-direction: column;
+    height: 100vh; max-width: 560px; margin: 0 auto;
+    /* green at the top fading to brown at the bottom */
+    background: linear-gradient(to bottom, #007052 0%, #7A5230 100%);
+  }
+
+  /* ---- Header ---- */
+  .bar {
+    position: relative;
+    display: flex; align-items: center;        /* avatar at the left, text beside it */
+    padding: 0;                                /* no padding: the avatar presses to the walls */
+    background: #007052; color: #fff;
+    border-bottom: 3px solid var(--accent);
+  }
+  .mark {
+    width: 46px; height: 46px; flex: none;
+    background: var(--accent); color: var(--ink);
+    display: grid; place-items: center; overflow: hidden;
+    /* flush to the top/left/bottom walls of the header: no radius, no margin */
+    font-weight: 800; font-size: 18px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  .mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .titles { padding: 0 12px; }                 /* space between the flush avatar and the text */
+  .bar h1 { font-size: 14px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  .status { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #9FB0C0; margin-top: 1px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+
+  /* ---- New chat / clear ---- */
+  .newchat {
+    margin-left: auto; margin-right: 12px;
+    padding: 6px 10px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,.35);
+    background: transparent; color: #fff;
+    font-size: 11.5px; font-weight: 600; cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .newchat:hover:not(:disabled) { background: rgba(255,255,255,.12); border-color: var(--accent); }
+  .newchat:disabled { opacity: .4; cursor: default; }
+
+  /* ---- Message log ---- */
+  .log {
+    flex: 1; overflow-y: auto;
+    padding: 16px; display: flex; flex-direction: column; gap: 12px;
+  }
+
+  .row { display: flex; }
+  .row.bot  { justify-content: flex-start; }
+  .row.user { justify-content: flex-end; }
+
+  .bubble {
+    max-width: 86%;
+    padding: 11px 13px; border-radius: 14px;
+    font-size: 13.5px; line-height: 1.5;
+    white-space: pre-wrap; word-wrap: break-word;
+    animation: rise .22s ease both;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .bubble { animation: none; } }
+
+  .row.bot .bubble {
+    background: var(--bot-bg); border: 1px solid var(--line);
+    border-bottom-left-radius: 4px;
+    /* monospace keeps any tabular data the backend returns column-aligned */
+    font-family: ui-monospace, "SF Mono", Menlo, "Cascadia Code", monospace;
+    font-size: 12.5px;
+  }
+  .row.user .bubble {
+    background: var(--user-bg); color: #fff;
+    border-bottom-right-radius: 4px;
+  }
+
+  /* ---- Menu chips (the keypad) ---- */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; padding-left: 2px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 12px 8px 8px;
+    background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    color: var(--ink); font-size: 12.5px; font-weight: 550;
+    cursor: pointer; transition: border-color .15s, transform .05s, box-shadow .15s;
+  }
+  .chip:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(20,32,46,.08); }
+  .chip:active { transform: translateY(1px); }
+  .chip .num {
+    width: 22px; height: 22px; border-radius: 6px; flex: none;
+    display: grid; place-items: center;
+    background: var(--ink); color: var(--accent);
+    font-family: ui-monospace, Menlo, monospace; font-weight: 700; font-size: 12px;
+  }
+
+  /* ---- Composer ---- */
+  .composer {
+    display: flex; gap: 8px; padding: 12px 14px;
+    background: var(--surface); border-top: 1px solid var(--line);
+  }
+  .composer input {
+    flex: 1; padding: 11px 13px;
+    border: 1px solid var(--line); border-radius: 10px;
+    font-size: 13.5px; background: #fff; color: var(--ink);
+    outline: none; transition: border-color .15s;
+  }
+  .composer input:focus { border-color: var(--accent); }
+  .send {
+    padding: 0 16px; border: none; border-radius: 10px;
+    background: var(--ink); color: #fff;
+    font-size: 13.5px; font-weight: 600; cursor: pointer;
+    transition: background .15s;
+  }
+  .send:hover { background: #20344A; }
+  .send:disabled { opacity: .5; cursor: default; }
+
+  .typing { font-style: italic; color: var(--ink-soft); }
+</style>
+</head>
+<body>
+  <div class="app">
+    <div class="bar">
+      <div class="mark"><img src="https://raw.githubusercontent.com/bryanfandawa/bazic-pbi-widget/main/sales-bot-pp.png" alt="Bay-Z" /></div>
+      <div class="titles">
+        <h1>Analytics Bot (Beta)</h1>
+        <div class="status"><span class="dot"></span><span id="who">connecting…</span></div>
+      </div>
+      <button class="newchat" id="newchat" title="Start a new chat" disabled>⟳ New chat</button>
+    </div>
+
+    <div class="log" id="log"></div>
+
+    <div class="composer">
+      <input id="input" type="text" placeholder="Type a number, or ask the AI…" autocomplete="off" />
+      <button class="send" id="send">Send</button>
+    </div>
+  </div>
+
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.4/lib/msal-browser.min.js"></script>
+<script>
+  // ===== CONFIG =====
+  const BACKEND_URL = "https://bazic-chatbot-367872850152.us-central1.run.app/chat";
+  const API_BASE    = BACKEND_URL.replace(/\/chat$/, "");
+  const HISTORY_URL = API_BASE + "/history";
+  const CLEAR_URL   = API_BASE + "/history/clear";
+
+  // Microsoft sign-in. These IDs are public identifiers (safe to expose here).
+  const msalInstance = new msal.PublicClientApplication({
+    auth: {
+      clientId: "8c0ee60a-1f5e-4649-8b20-ac0712012bfe",
+      authority: "https://login.microsoftonline.com/8d92727f-edd8-4db8-bfda-9790656d5722",
+      redirectUri: "https://bryanfandawa.github.io/bazic-pbi-widget/",
+    },
+    cache: { cacheLocation: "localStorage" },
+  });
+  const SCOPES = ["openid", "profile"];
+
+  // Only "mode" still comes from the URL. Identity now comes from Microsoft sign-in,
+  // not the URL — so a hand-typed ?email= can no longer fake who you are.
+  const params = new URLSearchParams(location.search);
+  const MODE        = params.get("mode") || "";
+  const KEY         = params.get("key")  || "";
+  const SALESNAME   = params.get("salesname") || "";
+  const AUDIT_EMAIL = params.get("email") || "";
+  const usingKey    = !!KEY;
+
+  const log     = document.getElementById("log");
+  const input   = document.getElementById("input");
+  const send    = document.getElementById("send");
+  const who     = document.getElementById("who");
+  const newchat = document.getElementById("newchat");
+
+  if (MODE) input.placeholder = "Ask about " + MODE + " data…";
+
+  const inIframe = window.self !== window.top;   // true when running inside Power BI
+  let cachedToken = null;
+
+  // Try to get a token without any user interaction. Reads a token cached in
+  // localStorage (shared across tabs on this site), so a sign-in done in a
+  // separate tab is picked up here automatically.
+  async function getTokenSilent() {
+    const account = msalInstance.getAllAccounts()[0];
+    if (!account) return false;
+    try {
+      const result = await msalInstance.acquireTokenSilent({ scopes: SCOPES, account });
+      cachedToken = result.idToken;
+      who.textContent = account.name || account.username || "signed in";
+      return true;
+    } catch (e) {
+      console.warn("Silent token unavailable:", e.message || e);
+      return false;
+    }
+  }
+
+  // Standalone tab (not framed): redirect this window to Microsoft to sign in.
+  function signInStandalone() {
+    msalInstance.loginRedirect({ scopes: SCOPES });
+  }
+
+  // Framed (Power BI): open this widget in a NEW top-level tab where sign-in works.
+  function openSignInTab() {
+    window.open(location.pathname + location.search, "_blank");
+  }
+
+  function addBubble(text, role) {
+    const row = document.createElement("div");
+    row.className = "row " + role;
+    const b = document.createElement("div");
+    b.className = "bubble";
+    b.textContent = text;
+    row.appendChild(b);
+    log.appendChild(row);
+    log.scrollTop = log.scrollHeight;
+    return b;
+  }
+
+  function addChips(buttons) {
+    if (!buttons || !buttons.length) return;
+    const wrap = document.createElement("div");
+    wrap.className = "chips";
+    buttons.forEach(([num, label]) => {
+      const chip = document.createElement("button");
+      chip.className = "chip";
+      chip.innerHTML = `<span class="num">${num}</span><span>${label}</span>`;
+      chip.onclick = () => sendMessage(String(num), { silent: false });
+      wrap.appendChild(chip);
+    });
+    log.appendChild(wrap);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  // ===== Chat persistence (server-side) =====
+  // Browsers block localStorage for third-party iframes, so an embedded Power BI
+  // widget can't persist locally. Instead the backend logs every turn and serves
+  // it back via /history, so the chat survives page switches for ~a day, for any
+  // viewer of that salesname view. `transcript` is kept in memory (same
+  // [{role,text}] shape) for the upcoming follow-up-question feature.
+  let transcript = [];
+
+  // Identity for backend calls: Power BI sends key+salesname; website sends a token.
+  function authHeaders() {
+    return usingKey
+      ? { "Content-Type": "application/json" }
+      : { "Content-Type": "application/json", "Authorization": "Bearer " + cachedToken };
+  }
+  function identityFields() {
+    return usingKey ? { salesname: SALESNAME, email: AUDIT_EMAIL, key: KEY } : {};
+  }
+
+  function record(role, text) {
+    transcript.push({ role, text });   // in-memory only; the backend is the store
+  }
+
+  // Load recent conversation from the backend and render it. Returns true if it
+  // rendered anything (turns or greeting), false on failure so we can fall back.
+  async function loadHistory() {
+    try {
+      const res = await fetch(HISTORY_URL, {
+        method: "POST", headers: authHeaders(), body: JSON.stringify(identityFields()),
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      const turns = Array.isArray(data.turns) ? data.turns : [];
+      transcript = [];
+      // Always show the greeting/menu at the top so it stays visible after a page
+      // switch, then render the saved conversation beneath it.
+      if (data.greeting) {
+        addBubble(data.greeting, "bot");
+        transcript.push({ role: "bot", text: data.greeting });
+      }
+      for (const m of turns) {
+        addBubble(m.text, m.role === "user" ? "user" : "bot");
+        transcript.push(m);
+      }
+      return !!(data.greeting || turns.length);
+    } catch (e) {
+      console.warn("Could not load chat history:", e.message || e);
+      return false;
+    }
+  }
+
+  // New-chat button: tell the backend to hide prior turns (audit log is kept),
+  // then reset the view and greet fresh.
+  async function clearChat() {
+    if (busy) return;
+    try {
+      await fetch(CLEAR_URL, {
+        method: "POST", headers: authHeaders(), body: JSON.stringify(identityFields()),
+      });
+    } catch (e) { console.warn("Clear failed:", e.message || e); }
+    transcript = [];
+    log.innerHTML = "";
+    signInWrap = null;
+    sendMessage("", { silent: true });   // re-greet
+    input.focus();
+  }
+
+  let busy = false;
+  async function sendMessage(text, { silent } = { silent: false }) {
+    if (busy) return;
+    if (!silent) { addBubble(text, "user"); record("user", text); }
+
+    busy = true; send.disabled = true;
+    const typing = addBubble("…", "bot");
+    typing.classList.add("typing");
+
+    try {
+      // Build the request; identity via key+salesname (Power BI) or token (website).
+      function buildReq() {
+        return {
+          headers: authHeaders(),
+          body: JSON.stringify({ message: text, ...identityFields() }),
+        };
+      }
+
+      let res = await fetch(BACKEND_URL, { method: "POST", ...buildReq() });
+      if (res.status === 401 && !usingKey) {
+        // website only: token expired — refresh silently once, then retry
+        await getTokenSilent();
+        res = await fetch(BACKEND_URL, { method: "POST", ...buildReq() });
+      }
+      if (!res.ok) {
+        const detail = await res.text();
+        console.error("Backend error", res.status, detail);   // visible in DevTools console
+        throw new Error("HTTP " + res.status);
+      }
+      const data = await res.json();
+      typing.remove();
+      addBubble(data.text || "", "bot");
+      addChips(data.buttons);
+      record("bot", data.text || "");
+    } catch (e) {
+      console.error("Request failed:", e);   // visible in DevTools console
+      typing.remove();
+      addBubble("Something went wrong reaching the assistant. Please try again in a moment.", "bot");
+    } finally {
+      busy = false; send.disabled = false; input.focus();
+    }
+  }
+
+  send.onclick = () => {
+    const t = input.value.trim();
+    if (!t) return;
+    input.value = "";
+    sendMessage(t, { silent: false });
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") send.onclick(); });
+
+  // ===== Startup: sign in, then load the bot =====
+  input.disabled = true; send.disabled = true;
+  who.textContent = "signing in…";
+
+  let signInWrap = null;
+  function showSignInButton(label, onClick) {
+    if (signInWrap) signInWrap.remove();
+    signInWrap = document.createElement("div");
+    signInWrap.className = "chips";
+    const btn = document.createElement("button");
+    btn.className = "chip";
+    btn.innerHTML = '<span class="num">\u2192</span><span>' + label + '</span>';
+    btn.onclick = onClick;
+    signInWrap.appendChild(btn);
+    log.appendChild(signInWrap);
+  }
+
+  // Renders a visible, clickable sign-in link (not a scripted popup).
+  function showSignInLink(href) {
+    if (signInWrap) signInWrap.remove();
+    signInWrap = document.createElement("div");
+    signInWrap.className = "chips";
+    const a = document.createElement("a");
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "opener";
+    a.textContent = "👉 Click here to sign in with Microsoft";
+    a.style.color = "var(--accent)";
+    a.style.fontWeight = "600";
+    a.style.fontSize = "13px";
+    signInWrap.appendChild(a);
+    log.appendChild(signInWrap);
+  }
+
+  async function startBot() {
+    if (signInWrap) { signInWrap.remove(); signInWrap = null; }
+    input.disabled = false; send.disabled = false;
+    newchat.disabled = false;
+    newchat.onclick = clearChat;
+    // Restore recent conversation from the backend; greet fresh if none/failed.
+    const restored = await loadHistory();
+    if (!restored) sendMessage("", { silent: true });
+    input.focus();
+  }
+
+  (async () => {
+    // POWER BI MODE: key present -> trusted email, no sign-in at all.
+    if (usingKey) {
+      who.textContent = SALESNAME || "signed in";
+      startBot();
+      return;
+    }
+
+    // WEBSITE MODE: require Microsoft sign-in.
+    // process a redirect coming back from Microsoft (standalone-tab sign-in)
+    try { await msalInstance.handleRedirectPromise(); } catch (e) { console.warn(e); }
+
+    if (await getTokenSilent()) { startBot(); return; }
+
+    who.textContent = "sign-in needed";
+    if (inIframe) {
+      addBubble("To use the assistant, sign in with Microsoft. Click the link below — it opens a tab. Sign in there, then come back to this dashboard and it will load automatically.", "bot");
+      showSignInLink("https://bryanfandawa.github.io/bazic-pbi-widget/" + location.search);
+      // when you return to the dashboard, pick up the sign-in done in the other tab
+      window.addEventListener("focus", async () => {
+        if (cachedToken) return;
+        if (await getTokenSilent()) startBot();
+      });
+    } else {
+      addBubble("Please sign in with your Microsoft account to use the assistant.", "bot");
+      showSignInButton("Sign in with Microsoft", signInStandalone);
+    }
+  })();
+</script>
+</body>
+</html>
