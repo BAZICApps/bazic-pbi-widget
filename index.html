@@ -143,7 +143,7 @@
 <body>
   <div class="app">
     <div class="bar">
-      <div class="mark"><img src="https://raw.githubusercontent.com/bryanfandawa/bazic-pbi-widget/main/sales-bot-pp.png" alt="Bay-Z" /></div>
+      <div class="mark"><img src="https://raw.githubusercontent.com/BAZICApps/bazic-pbi-widget/refs/heads/main/sales-bot-pp.png" alt="Bay-Z" /></div>
       <div class="titles">
         <h1>Analytics Bot (Beta)</h1>
         <div class="status"><span class="dot"></span><span id="who">connecting…</span></div>
@@ -172,7 +172,7 @@
     auth: {
       clientId: "8c0ee60a-1f5e-4649-8b20-ac0712012bfe",
       authority: "https://login.microsoftonline.com/8d92727f-edd8-4db8-bfda-9790656d5722",
-      redirectUri: "https://bryanfandawa.github.io/bazic-pbi-widget/",
+      redirectUri: "https://bazicapps.github.io/bazic-pbi-widget/",
     },
     cache: { cacheLocation: "localStorage" },
   });
@@ -431,7 +431,7 @@
     who.textContent = "sign-in needed";
     if (inIframe) {
       addBubble("To use the assistant, sign in with Microsoft. Click the link below — it opens a tab. Sign in there, then come back to this dashboard and it will load automatically.", "bot");
-      showSignInLink("https://bryanfandawa.github.io/bazic-pbi-widget/" + location.search);
+      showSignInLink("https://bazicapps.github.io/bazic-pbi-widget/" + location.search);
       // when you return to the dashboard, pick up the sign-in done in the other tab
       window.addEventListener("focus", async () => {
         if (cachedToken) return;
